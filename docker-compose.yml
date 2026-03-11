@@ -1,0 +1,168 @@
+version: '3.9'
+
+# FinGenius AI — Full Stack Docker Compose
+# Services: PostgreSQL + PGVector, Redis, Kafka, Ollama, Prometheus, Grafana
+
+networks:
+  fingenius-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:
+  kafkadata:
+  zookeeperdata:
+  ollamadata:
+  prometheusdata:
+  grafanadata:
+
+services:
+
+  # ─────────────────────────────────────────────────────────
+  # PostgreSQL with PGVector extension
+  # Used for: application data + vector store for RAG
+  # ─────────────────────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: fingenius-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fingenius
+      POSTGRES_USER: fingenius
+      POSTGRES_PASSWORD: fingenius
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql
+    networks:
+      - fingenius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fingenius"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─────────────────────────────────────────────────────────
+  # Redis — Rate limiting and session caching
+  # ─────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: fingenius-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    networks:
+      - fingenius-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─────────────────────────────────────────────────────────
+  # Zookeeper — Required by Kafka
+  # ─────────────────────────────────────────────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.7.0
+    container_name: fingenius-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeperdata:/var/lib/zookeeper/data
+    networks:
+      - fingenius-net
+
+  # ─────────────────────────────────────────────────────────
+  # Apache Kafka — Event streaming for async AI workflows
+  # ─────────────────────────────────────────────────────────
+  kafka:
+    image: confluentinc/cp-kafka:7.7.0
+    container_name: fingenius-kafka
+    restart: unless-stopped
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    networks:
+      - fingenius-net
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ─────────────────────────────────────────────────────────
+  # Ollama — Local LLM and embedding models (privacy mode)
+  # Supports: llama3.2, nomic-embed-text, etc.
+  # ─────────────────────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: fingenius-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollamadata:/root/.ollama
+    networks:
+      - fingenius-net
+    # GPU support (uncomment for NVIDIA GPU):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # ─────────────────────────────────────────────────────────
+  # Prometheus — Metrics collection
+  # Scrapes Spring Actuator /actuator/prometheus endpoints
+  # ─────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    container_name: fingenius-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - prometheusdata:/prometheus
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - fingenius-net
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=7d'
+
+  # ─────────────────────────────────────────────────────────
+  # Grafana — Metrics visualization dashboard
+  # Default login: admin / fingenius
+  # ─────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: fingenius-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: fingenius
+      GF_SECURITY_ADMIN_USER: admin
+    volumes:
+      - grafanadata:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - fingenius-net
+    depends_on:
+      - prometheus

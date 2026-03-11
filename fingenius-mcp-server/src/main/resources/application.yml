@@ -1,0 +1,33 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: fingenius-mcp-server
+
+  # MCP server configuration
+  ai:
+    mcp:
+      server:
+        name: fingenius-financial-mcp
+        version: 1.0.0
+        description: "FinGenius AI - Financial Intelligence MCP Server"
+        sse-message-endpoint: /mcp/message
+
+  # OAuth2 Resource Server (JWT)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8090/oauth2/jwks}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.fingenius: DEBUG
+    org.springframework.ai: INFO

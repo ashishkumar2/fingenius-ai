@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/chat/chatmessage.tsx","./src/components/layout/layout.tsx","./src/pages/chatpage.tsx","./src/pages/documentspage.tsx","./src/pages/portfoliopage.tsx","./src/pages/researchpage.tsx","./src/services/api.ts","./src/store/chatstore.ts","./src/types/index.ts"],"version":"5.9.3"}

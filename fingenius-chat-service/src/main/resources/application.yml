@@ -1,0 +1,188 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: fingenius-chat-service
+  profiles:
+    active: dev,openai
+
+  # Datasource (PostgreSQL)
+  datasource:
+    url: jdbc:postgresql://localhost:5432/fingenius
+    username: ${DB_USERNAME:fingenius}
+    password: ${DB_PASSWORD:fingenius}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  # Spring AI configuration
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:demo}
+      chat:
+        options:
+          model: gpt-3.5-turbo
+          temperature: 0.3
+
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:demo}
+      chat:
+        options:
+          model: claude-sonnet-4-20250514
+
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: llama3.2
+      embedding:
+        options:
+          model: nomic-embed-text
+
+    # PGVector store
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
+        dimensions: 1536
+
+    # Observability
+    chat:
+      observations:
+        log-prompt: true
+    embedding:
+      observations:
+        log-prompt: true
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      app: fingenius-ai
+
+# Logging
+logging:
+  level:
+    com.fingenius: DEBUG
+    org.springframework.ai: INFO
+
+# App config
+fingenius:
+  cors:
+    allowed-origins: http://localhost:5173,http://localhost:3000
+
+---
+# Development profile
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:postgresql://localhost:5432/fingenius_dev
+
+logging:
+  level:
+    org.springframework.ai: DEBUG
+
+---
+# Production profile
+spring:
+  config:
+    activate:
+      on-profile: prod
+  jpa:
+    show-sql: false
+logging:
+  level:
+    com.fingenius: INFO
+    org.springframework.ai: WARN
+
+---
+# Demo + OpenAI profile — no DB/vector store, uses OpenAI
+# Usage: --spring.profiles.active=demo,openai
+spring:
+  config:
+    activate:
+      on-profile: "demo & openai"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.ai.autoconfigure.vectorstore.pgvector.PgVectorStoreAutoConfiguration
+      - org.springframework.ai.autoconfigure.anthropic.AnthropicAutoConfiguration
+      - org.springframework.ai.autoconfigure.ollama.OllamaAutoConfiguration
+  ai:
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+
+logging:
+  level:
+    com.fingenius: INFO
+    org.springframework.ai: INFO
+
+---
+# Demo + Anthropic profile — no DB/vector store, uses Claude
+# Usage: --spring.profiles.active=demo,anthropic
+spring:
+  config:
+    activate:
+      on-profile: "demo & anthropic"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.ai.autoconfigure.vectorstore.pgvector.PgVectorStoreAutoConfiguration
+      - org.springframework.ai.autoconfigure.openai.OpenAiAutoConfiguration
+      - org.springframework.ai.autoconfigure.ollama.OllamaAutoConfiguration
+  ai:
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+
+logging:
+  level:
+    com.fingenius: INFO
+    org.springframework.ai: INFO
+
+---
+# Demo + Ollama profile — 100% FREE, no API key, runs locally
+# Usage: --spring.profiles.active=demo,ollama
+spring:
+  config:
+    activate:
+      on-profile: "demo & ollama"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.ai.autoconfigure.vectorstore.pgvector.PgVectorStoreAutoConfiguration
+      - org.springframework.ai.autoconfigure.openai.OpenAiAutoConfiguration
+      - org.springframework.ai.autoconfigure.anthropic.AnthropicAutoConfiguration
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        options:
+          model: llama3.2
+          temperature: 0.3
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+
+logging:
+  level:
+    com.fingenius: INFO
+    org.springframework.ai: INFO
